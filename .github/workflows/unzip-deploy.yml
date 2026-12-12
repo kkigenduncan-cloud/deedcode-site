@@ -1,0 +1,51 @@
+name: Unzip and deploy
+
+on:
+  push:
+    branches: [main]
+    paths: ["deedcode-site*.zip"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Unzip newest site package
+        run: |
+          shopt -s nullglob dotglob
+          zips=(deedcode-site*.zip)
+          if [ ${#zips[@]} -eq 0 ]; then echo "No zip found"; exit 0; fi
+          latest=$(printf '%s\n' "${zips[@]}" | sort -V | tail -n 1)
+          tmp=$(mktemp -d)
+          unzip -q "$latest" -d "$tmp"
+          items=("$tmp"/*)
+          src="$tmp"
+          if [ ${#items[@]} -eq 1 ] && [ -d "${items[0]}" ]; then src="${items[0]}"; fi
+          cp -a "$src"/. .
+          rm -f deedcode-site*.zip
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Unpack $latest"
+          git push
+
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: "."
+
+      - id: deployment
+        uses: actions/deploy-pages@v4
